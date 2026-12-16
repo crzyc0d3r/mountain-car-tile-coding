@@ -6,19 +6,14 @@ libraries, just NumPy and Matplotlib.
 
 ## Why not a table?
 
-Tabular RL methods store one value per state. That works when states are
-discrete and few, but Mountain Car's state is a continuous pair
-`(position, velocity)` with `position ∈ [-1.2, 0.6]` and
-`velocity ∈ [-0.07, 0.07]`. There are uncountably many states, so a lookup
-table can never see the "same" state twice: every visit lands on a fresh cell,
-nothing generalizes, and learning never gets off the ground. You could
-discretize, but a coarse grid loses precision exactly where the policy is
-delicate, and a fine grid brings back the same curse — millions of cells,
-almost all never visited.
+Mountain Car has a continuous state, with position in $`[-1.2,0.6]`$
+and velocity in $`[-0.07,0.07]`$. An exact lookup table gives nearby
+states separate entries even when they call for similar actions. A coarse
+grid can hide useful distinctions, while a fine grid leaves many cells
+unvisited.
 
-Function approximation replaces the table with a parameterized function
-`v(s; w)` (or `q(s, a; w)`). Updating the weights after visiting one state
-also changes the value of *similar* states, so experience generalizes.
+Tile coding shares weights across overlapping regions. Updating the
+estimate at one state also affects other states that activate the same tiles.
 
 ## Tile coding
 
@@ -33,7 +28,7 @@ continuous spaces:
    feature vector with `n_tilings` ones out of
    `n_tilings × n_bins × n_bins` features.
 4. The value function is linear in these features:
-   `q(s, a) = Σ w[a, f]` over the active indices `f`.
+   $`q(s,a)=\sum_{f\in F(s)}w_{a,f}`$, where $`F(s)`$ is the set of active tile indices.
 
 The overlapping offsets are the whole trick: nearby states share most active
 tiles (broad generalization), while the staggered grids resolve differences
@@ -51,7 +46,7 @@ but they differ in what the target is and how honestly the gradient is taken:
   nudged toward the full observed return `G_t`. Since `G_t` is a sample that
   does not depend on the weights, this is a genuine stochastic-gradient step.
 - **Semi-gradient SARSA** (control): the target is bootstrapped,
-  `r + γ·q(s', a'; w)` — it *contains the weights being learned*. The update
+  $`r+\gamma q(s',a';w)`$ — it *contains the weights being learned*. The update
   differentiates only through the estimate `q(s, a; w)` and treats the target
   as a constant. Half the gradient is deliberately ignored, hence
   "**semi**-gradient". This sacrifices true-gradient convergence guarantees
@@ -86,19 +81,7 @@ The canonical treatment of all of this is Sutton & Barto,
 
 ## Training loop
 
-```mermaid
-flowchart TD
-    ENV[MountainCar env<br/>pos, vel dynamics] -->|state s| TC[TileCoder<br/>8 tilings, 8x8 bins]
-    TC -->|active feature indices| Q[Linear Q<br/>weights: n_actions x n_features]
-    Q -->|epsilon-greedy action a| ENV
-    ENV -->|reward r, next state s'| SARSA[Semi-gradient SARSA update<br/>w += alpha * delta on active tiles<br/>delta = r + gamma * q_s'a' - q_sa]
-    SARSA -->|updated weights| Q
-
-    Q -->|learned greedy policy| MC[Gradient MC policy evaluation<br/>50 episodes, full-return targets]
-    TC --> MC
-    Q --> P1[learning_curve.png<br/>steps per episode, log y]
-    MC --> P2[cost_to_go.png<br/>-max_a q and -v surfaces]
-```
+![Mountain Car with Tile Coding · Architecture and data flow](docs/architecture.svg)
 
 ## Run it
 
